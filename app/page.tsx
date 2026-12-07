@@ -5,11 +5,12 @@ import { ASPECT_COLORS, ASPECT_ZH, BODY_GLYPHS, BODY_ZH, calculateChart, type Ch
 import { CITIES } from '@/lib/cities';
 import { wheelSvg } from '@/lib/chart-svg';
 import PeriodPanel from './period-panel';
+import TimelinePanel from './timeline-panel';
 type Tab = 'placements'|'houses'|'aspects'|'json';
 const HOUSE_LABELS = {Placidus:'普拉西德宮制', 'Whole Sign':'整宮制', Equal:'等宮制'};
 function saveBlob(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 export default function Home(){
- const [view,setView]=useState<'natal'|'monthly'|'yearly'>('natal');
+ const [view,setView]=useState<'natal'|'monthly'|'yearly'|'timeline'>('natal');
  const [form,setForm]=useState<FormInput>({...DEFAULT_INPUT}),[city,setCity]=useState('taipei');
  const [chart,setChart]=useState<Chart|null>(null),[snapshot,setSnapshot]=useState('');
  const [busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -43,9 +44,9 @@ export default function Home(){
  async function exportPng(){if(!chart||dirty)return;setPngBusy(true);try{const source=wheelSvg(chart,null,true),url=URL.createObjectURL(new Blob([source],{type:'image/svg+xml;charset=utf-8'}));try{const img=new Image();await new Promise<void>((ok,no)=>{img.onload=()=>ok();img.onerror=()=>no(new Error('圖片轉換失敗'));img.src=url;});const canvas=document.createElement('canvas');canvas.width=2160;canvas.height=2160;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('瀏覽器無法建立圖片');ctx.drawImage(img,0,0,2160,2160);const blob=await new Promise<Blob|null>(ok=>canvas.toBlob(ok,'image/png'));if(!blob)throw new Error('圖片輸出失敗');saveBlob(blob,`${fileSlug(chart.metadata.name)}_natal_${chart.metadata.local_date}.png`);setNotice('2160 × 2160 星盤圖片已準備下載。');}finally{URL.revokeObjectURL(url);}}catch(e){setNotice(e instanceof Error?e.message:'圖片輸出失敗，請再試一次。');}finally{setPngBusy(false);}}
  const disabled=busy||dirty||!chart,focused=chart?.chart_data.placements.find(p=>p.body===selected);
  return <>
-  <header className="topbar"><div className="bar-inner"><a className="brand" href="#" aria-label="星圖室首頁"><span className="brand-mark"><Compass size={27} strokeWidth={1.1}/></span><span>星圖室<small>NATAL ATELIER</small></span></a><nav aria-label="排盤模式">{([['natal','本命盤'],['monthly','月運'],['yearly','年運']] as const).map(([id,label])=><button key={id} className={view===id?'nav-active':''} aria-current={view===id?'page':undefined} onClick={()=>setView(id)}>{label}</button>)}<button onClick={()=>setHelp(true)}>使用方式 <ArrowUpRight size={14}/></button></nav><span className="header-caption">A MOMENT, A CONSTELLATION.</span></div></header>
+  <header className="topbar"><div className="bar-inner"><a className="brand" href="#" aria-label="星圖室首頁"><span className="brand-mark"><Compass size={27} strokeWidth={1.1}/></span><span>星圖室<small>NATAL ATELIER</small></span></a><nav aria-label="排盤模式">{([['natal','本命盤'],['monthly','月運'],['yearly','年運'],['timeline','人生轉折']] as const).map(([id,label])=><button key={id} className={view===id?'nav-active':''} aria-current={view===id?'page':undefined} onClick={()=>setView(id)}>{label}</button>)}<button onClick={()=>setHelp(true)}>使用方式 <ArrowUpRight size={14}/></button></nav><span className="header-caption">A MOMENT, A CONSTELLATION.</span></div></header>
   <main>
-   <section className="intro"><div><p className="eyebrow"><span/> YOUR PERSONAL SKY</p><h1>從出生那一刻，<em>讀懂你的星圖。</em></h1><p className="intro-description">從本命星盤到月運與年運，整理你的特質，也看見不同時期的生活主題。</p></div><div className="intro-note"><span>01 — NATAL CHART</span><p>一張星圖，<br/>一份探索自己的座標。</p><Sparkles size={28} strokeWidth={1}/></div></section>
+   <section className="intro"><div><p className="eyebrow"><span/> YOUR PERSONAL SKY</p><h1>從出生那一刻，<em>讀懂你的星圖。</em></h1><p className="intro-description">從本命星盤到月運、年運與人生轉折，整理你的特質，也看見不同時期的生活主題。</p></div><div className="intro-note"><span>01 — NATAL CHART</span><p>一張星圖，<br/>一份探索自己的座標。</p><Sparkles size={28} strokeWidth={1}/></div></section>
    <div className="workspace">
     <aside className="input-column">
      <form className="form-card" onSubmit={e=>{e.preventDefault();void calculate({...form});}}>
@@ -69,14 +70,14 @@ export default function Home(){
       <details className="advanced question"><summary>想了解的主題 <ChevronDown size={14}/></summary><label className="field"><span className="sr-only">解盤問題</span><textarea value={form.question} onChange={e=>set('question',e.target.value)} rows={3} maxLength={1000}/></label></details>
       {error&&<p className="error-box" role="alert"><Info size={16}/>{error}</p>}
       <button type="submit" className="primary calculate" disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {busy?'正在計算星圖…':view==='natal'?'繪製我的星盤':'更新本命資料'}{!busy&&<ArrowUpRight size={17}/>}</button>
-      <div className="io-row"><button type="button" className="secondary" onClick={()=>fileInput.current?.click()} disabled={busy} title="載入星圖室匯出的 JSON（本命盤、月運、年運或全年組合包），自動填回出生資料並重新排盤"><FolderOpen size={15}/>讀取檔案</button><button type="button" className="secondary" disabled={disabled} onClick={exportJson} title={dirty?'資料已變更，請先按上方按鈕重新繪製':'下載本命盤 JSON，可交給解盤技能'}><FileJson size={15}/>下載 JSON</button></div>
+      <div className="io-row"><button type="button" className="secondary" onClick={()=>fileInput.current?.click()} disabled={busy} title="載入星圖室匯出的 JSON（本命盤、月運、年運、全年組合包或人生轉折），自動填回出生資料並重新排盤"><FolderOpen size={15}/>讀取檔案</button><button type="button" className="secondary" disabled={disabled} onClick={exportJson} title={dirty?'資料已變更，請先按上方按鈕重新繪製':'下載本命盤 JSON，可交給解盤技能'}><FileJson size={15}/>下載 JSON</button></div>
       <button type="button" className="secondary png-button" disabled={disabled||pngBusy} onClick={exportPng} title={dirty?'資料已變更，請先重新繪製星盤':'輸出 2160×2160 的星盤圖片'}>{pngBusy?<LoaderCircle className="spin" size={15}/>:<ArrowDownToLine size={15}/>}儲存星盤 PNG</button>
       <p className="privacy"><ShieldCheck size={13}/>出生資料在你的瀏覽器內計算</p>
      </form>
      <div className="next-note"><span className="tiny-star">✧</span><div><h3>把星圖帶進下一段對話</h3><p>完成排盤後，複製解盤資料或下載 JSON，交給 astrology-skill 接續解讀。</p><button className="text-button" onClick={()=>setHelp(true)}>了解使用步驟 <ArrowUpRight size={13}/></button></div></div>
     </aside>
     <section className="result-column" aria-label="排盤結果" aria-busy={busy}>
-     {view!=='natal'?<PeriodPanel mode={view} form={form} natal={chart} natalBusy={busy} calculateNatal={()=>calculate({...form})}/>:chart?<>
+     {view==='timeline'?<TimelinePanel form={form} natal={chart} natalBusy={busy} calculateNatal={()=>calculate({...form})}/>:view!=='natal'?<PeriodPanel mode={view} form={form} natal={chart} natalBusy={busy} calculateNatal={()=>calculate({...form})}/>:chart?<>
       <div className="chart-card">
        <div className="chart-heading"><div><p className="eyebrow">THE SKY AT YOUR BEGINNING</p><h2>{chart.metadata.name}<span>本命星盤</span></h2><p className="birth-caption">{chart.metadata.local_date.replaceAll('-',' / ')} <b>·</b> {chart.metadata.local_time??'時間不確定'} <b>·</b> {chart.metadata.place}</p></div><div className="heading-side"><span className="system-pill">{HOUSE_LABELS[chart.chart_data.house_system]}</span><button className="primary copy-top" disabled={disabled} onClick={copyReading}><Copy size={14}/>複製解盤資料</button></div></div>
        {dirty&&<div className="dirty-banner" role="status"><Info size={15}/>資料已變更，請按「繪製我的星盤」更新結果。</div>}
